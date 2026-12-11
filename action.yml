@@ -55,7 +55,7 @@ runs:
       shell: bash
       env:
         DIFFLATCH_VERSION: ${{ inputs.version }}
-        RELEASE_REPO: Orellius/difflatch-action
+        RELEASE_REPO: Difflatch/difflatch-action
       run: |
         set -euo pipefail
         OS="$(uname -s | tr '[:upper:]' '[:lower:]')"

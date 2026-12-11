@@ -1,7 +1,7 @@
 # difflatch-action
 
 - **Purpose:** Thin public GitHub Action wrapper for DiffLatch prebuilt binaries
-- **Category / GitHub:** `developer-tools` -> `github.com/Orellius/difflatch-action` (private by default)
+- **Category / GitHub:** `developer-tools` -> `github.com/Difflatch/difflatch-action` (public wrapper)
 - **Commands:**
   - Dev: `<fill exact dev command>`
   - Test: `<fill exact test command>`
