@@ -112,20 +112,38 @@ runs:
           ARGS+=(--config "${CONFIG_PATH}")
         fi
 
-        set +e
-        difflatch "${ARGS[@]}" --format terminal
-        STATUS=$?
-        set -e
-
-        if [ "${STATUS}" -ne 2 ]; then
+        if difflatch check --help 2>/dev/null | grep -q -- '--out-markdown'; then
+          RUN_ARGS=("${ARGS[@]}" --format terminal --out-markdown "${MD_FILE}")
           if [ "${UPLOAD_SARIF}" = "true" ]; then
-            difflatch "${ARGS[@]}" --format sarif > "${SARIF_FILE}" || true
+            RUN_ARGS+=(--out-sarif "${SARIF_FILE}")
           else
             SARIF_FILE=""
           fi
-          difflatch "${ARGS[@]}" --format markdown > "${MD_FILE}" || true
+
+          set +e
+          difflatch "${RUN_ARGS[@]}"
+          STATUS=$?
+          set -e
+
+          if [ "${STATUS}" -eq 2 ]; then
+            SARIF_FILE=""
+          fi
         else
-          SARIF_FILE=""
+          set +e
+          difflatch "${ARGS[@]}" --format terminal
+          STATUS=$?
+          set -e
+
+          if [ "${STATUS}" -ne 2 ]; then
+            if [ "${UPLOAD_SARIF}" = "true" ]; then
+              difflatch "${ARGS[@]}" --format sarif > "${SARIF_FILE}" || true
+            else
+              SARIF_FILE=""
+            fi
+            difflatch "${ARGS[@]}" --format markdown > "${MD_FILE}" || true
+          else
+            SARIF_FILE=""
+          fi
         fi
 
         echo "exit-code=${STATUS}" >> "${GITHUB_OUTPUT}"
