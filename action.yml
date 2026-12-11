@@ -33,9 +33,9 @@ inputs:
     required: false
     default: "false"
   version:
-    description: "DiffLatch release tag to download (e.g. v0.2.0)"
+    description: "DiffLatch release tag to download (e.g. v0.2.1)"
     required: false
-    default: "v0.2.0"
+    default: "v0.2.1"
 
 outputs:
   exit-code:
@@ -178,7 +178,7 @@ runs:
 
     - name: Upload SARIF to GitHub Code Scanning
       if: inputs.upload-sarif == 'true' && steps.run.outputs.exit-code != '2'
-      uses: github/codeql-action/upload-sarif@v3
+      uses: github/codeql-action/upload-sarif@v4
       with:
         sarif_file: ${{ steps.run.outputs.sarif-file }}
 
