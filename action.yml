@@ -1,0 +1,171 @@
+name: "DiffLatch PR Gate"
+description: "Deterministic Rust + tree-sitter PR gate for AI-generated code (test tampering, authz guard weakening, boundary rules)"
+branding:
+  icon: "shield"
+  color: "red"
+
+inputs:
+  license-key:
+    description: "Signed offline DiffLatch license key (passed as DIFFLATCH_LICENSE_KEY)"
+    required: true
+  base:
+    description: "Base git ref or commit SHA"
+    required: false
+    default: "${{ github.event.pull_request.base.sha || 'origin/main' }}"
+  head:
+    description: "Head git ref or commit SHA"
+    required: false
+    default: "${{ github.event.pull_request.head.sha || 'HEAD' }}"
+  fail-on:
+    description: "Minimum severity that fails the check (high, medium, low, never)"
+    required: false
+    default: "high"
+  config:
+    description: "Optional path to .difflatch.toml"
+    required: false
+    default: ""
+  comment-pr:
+    description: "Post or update a single PR summary comment (requires pull-requests: write)"
+    required: false
+    default: "true"
+  upload-sarif:
+    description: "Generate difflatch.sarif and upload to GitHub Code Scanning (requires security-events: write)"
+    required: false
+    default: "false"
+  version:
+    description: "DiffLatch release tag to download (e.g. v0.2.0)"
+    required: false
+    default: "v0.2.0"
+
+outputs:
+  exit-code:
+    description: "DiffLatch exit code (0 = pass, 1 = policy failure, 2 = license/runtime error)"
+    value: ${{ steps.run.outputs.exit-code }}
+  sarif-file:
+    description: "Path to generated SARIF 2.1.0 report (empty when upload-sarif is false)"
+    value: ${{ steps.run.outputs.sarif-file }}
+  markdown-file:
+    description: "Path to generated Markdown PR summary"
+    value: ${{ steps.run.outputs.markdown-file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Download and verify difflatch binary
+      shell: bash
+      env:
+        DIFFLATCH_VERSION: ${{ inputs.version }}
+        RELEASE_REPO: Orellius/difflatch-action
+      run: |
+        set -euo pipefail
+        OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+        ARCH="$(uname -m)"
+        case "${OS}-${ARCH}" in
+          linux-x86_64)  TARGET="x86_64-unknown-linux-gnu" ;;
+          darwin-arm64)  TARGET="aarch64-apple-darwin" ;;
+          *)
+            echo "::error::Unsupported runner platform: ${OS}-${ARCH}"
+            exit 2
+            ;;
+        esac
+
+        WORK_DIR="${RUNNER_TEMP}/difflatch-download"
+        BIN_DIR="${RUNNER_TEMP}/difflatch-bin"
+        mkdir -p "${WORK_DIR}" "${BIN_DIR}"
+
+        TARBALL="difflatch-${TARGET}.tar.gz"
+        BASE_URL="https://github.com/${RELEASE_REPO}/releases/download/${DIFFLATCH_VERSION}"
+
+        curl -fsSL "${BASE_URL}/${TARBALL}" -o "${WORK_DIR}/${TARBALL}"
+        curl -fsSL "${BASE_URL}/SHA256SUMS" -o "${WORK_DIR}/SHA256SUMS"
+
+        (
+          cd "${WORK_DIR}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            grep "  ${TARBALL}$" SHA256SUMS | sha256sum -c -
+          else
+            grep "  ${TARBALL}$" SHA256SUMS | shasum -a 256 -c -
+          fi
+        )
+
+        tar -xzf "${WORK_DIR}/${TARBALL}" -C "${BIN_DIR}"
+        chmod +x "${BIN_DIR}/difflatch"
+        echo "${BIN_DIR}" >> "${GITHUB_PATH}"
+
+    - name: Run difflatch check
+      id: run
+      shell: bash
+      env:
+        DIFFLATCH_LICENSE_KEY: ${{ inputs.license-key }}
+        BASE_REF: ${{ inputs.base }}
+        HEAD_REF: ${{ inputs.head }}
+        FAIL_ON: ${{ inputs.fail-on }}
+        CONFIG_PATH: ${{ inputs.config }}
+        UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+      run: |
+        set -uo pipefail
+        SARIF_FILE="${RUNNER_TEMP}/difflatch.sarif"
+        MD_FILE="${RUNNER_TEMP}/difflatch.md"
+
+        ARGS=(check --base "${BASE_REF}" --head "${HEAD_REF}" --fail-on "${FAIL_ON}")
+        if [ -n "${CONFIG_PATH}" ]; then
+          ARGS+=(--config "${CONFIG_PATH}")
+        fi
+
+        set +e
+        difflatch "${ARGS[@]}" --format terminal
+        STATUS=$?
+        set -e
+
+        if [ "${STATUS}" -ne 2 ]; then
+          if [ "${UPLOAD_SARIF}" = "true" ]; then
+            difflatch "${ARGS[@]}" --format sarif > "${SARIF_FILE}" || true
+          else
+            SARIF_FILE=""
+          fi
+          difflatch "${ARGS[@]}" --format markdown > "${MD_FILE}" || true
+        else
+          SARIF_FILE=""
+        fi
+
+        echo "exit-code=${STATUS}" >> "${GITHUB_OUTPUT}"
+        echo "sarif-file=${SARIF_FILE}" >> "${GITHUB_OUTPUT}"
+        echo "markdown-file=${MD_FILE}" >> "${GITHUB_OUTPUT}"
+
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f "${MD_FILE}" ]; then
+          cat "${MD_FILE}" >> "${GITHUB_STEP_SUMMARY}"
+        fi
+        exit 0
+
+    - name: Update PR summary comment
+      if: inputs.comment-pr == 'true' && github.event_name == 'pull_request' && steps.run.outputs.exit-code != '2'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        REPO: ${{ github.repository }}
+        MD_FILE: ${{ steps.run.outputs.markdown-file }}
+      run: |
+        set -euo pipefail
+        EXISTING_ID="$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+          --jq '.[] | select(.body | contains("<!-- difflatch-summary -->")) | .id' \
+          | head -n 1 || true)"
+        if [ -n "${EXISTING_ID}" ]; then
+          gh api --method PATCH "repos/${REPO}/issues/comments/${EXISTING_ID}" \
+            -F "body=@${MD_FILE}" > /dev/null
+        else
+          gh api --method POST "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            -F "body=@${MD_FILE}" > /dev/null
+        fi
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: inputs.upload-sarif == 'true' && steps.run.outputs.exit-code != '2'
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.run.outputs.sarif-file }}
+
+    - name: Enforce gate exit code
+      shell: bash
+      env:
+        EXIT_CODE: ${{ steps.run.outputs.exit-code }}
+      run: exit "${EXIT_CODE}"
