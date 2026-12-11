@@ -39,7 +39,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: Difflatch/difflatch-action@v0.2.0
+      - uses: Difflatch/difflatch-action@v0.2.1
         with:
           license-key: ${{ secrets.DIFFLATCH_LICENSE_KEY }}
           fail-on: high
@@ -82,7 +82,7 @@ const client = rawSdk as any;
 | `config` | No | `""` | Optional path to `.difflatch.toml` |
 | `comment-pr` | No | `"true"` | Post or update a single idempotent PR summary comment (`pull-requests: write`) |
 | `upload-sarif` | No | `"false"` | Upload SARIF 2.1.0 report to GitHub Code Scanning (`security-events: write`) |
-| `version` | No | `v0.2.0` | DiffLatch release tag to download |
+| `version` | No | `v0.2.1` | DiffLatch release tag to download |
 
 ## Outputs
 
