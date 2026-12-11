@@ -11,7 +11,7 @@ Runs fully offline on your GitHub Actions runner in ~30ms to 150ms per PR. Zero 
 | `DG001` | High | Deleted test assertions (`expect`, `assert`, `assert_eq!`) in modified tests |
 | `DG002` | High | Newly skipped or disabled tests (`it.skip`, `describe.skip`, `@pytest.mark.skip`, `#[ignore]`) |
 | `DG003` | High | Security-sensitive mocks (`vi.mock`, `jest.mock`, `@patch`) targeting auth, session, or permission modules |
-| `DG004` | High | Unprotected HTTP routes added to guarded routers (Express, Fastify, FastAPI, Axum/Actix) |
+| `DG004` | High | Unprotected HTTP routes added to guarded routers (Express, Fastify `preHandler`, Hono, FastAPI `Depends`) |
 | `DG005` | High | Weakened authorization guards (removed early returns or role/permission checks in middleware) |
 | `DG006` | Medium | Newly added lint or type suppressions (`@ts-ignore`, `as any`, `eslint-disable`, `# type: ignore`, `#[allow(...)]`) |
 | `DG007` | High | Import boundary violations configured via `[[boundaries]]` in `.difflatch.toml` |
@@ -39,7 +39,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: Orellius/difflatch-action@v0.2.0
+      - uses: Difflatch/difflatch-action@v0.2.0
         with:
           license-key: ${{ secrets.DIFFLATCH_LICENSE_KEY }}
           fail-on: high
@@ -97,7 +97,7 @@ const client = rawSdk as any;
 - **Local CLI (`free`):** Run `difflatch check --base main` locally on your working tree (`DG001`-`DG006`, `terminal`/`json`/`markdown` outputs) with no license key required.
 - **CI & Team (`team` / `enterprise`):** Unlocks GitHub Actions commit-range checks (`--head`), SARIF 2.1.0 Code Scanning uploads, and `[[boundaries]]` (`DG007`) enforcement via an offline Ed25519-signed `DIFFLATCH_LICENSE_KEY`.
 
-To request a trial or commercial `DIFFLATCH_LICENSE_KEY`, open an issue on this repository or contact the maintainer.
+See a live blocked pull request in [Difflatch/demo-ai-pr](https://github.com/Difflatch/demo-ai-pr). To request a 14-day trial or commercial `DIFFLATCH_LICENSE_KEY`, visit `https://difflatch.dev` or contact the maintainer.
 
 ## Supported Runners
 
